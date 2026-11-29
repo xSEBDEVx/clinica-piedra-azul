@@ -1,0 +1,124 @@
+# ---------------------------------------------------------------------------
+# Gateway nginx: sirve Angular y hace de reverse proxy mismo-origen.
+#
+#   /        -> archivos estaticos de Angular (SPA)
+#   /api/*   -> backend Spring Boot
+#   /auth/*  -> Keycloak (se elimina el prefijo /auth)
+#
+# Las variables ${PORT}, ${BACKEND_SCHEME}, ${BACKEND_HOST}, ${BACKEND_PORT},
+# ${KEYCLOAK_SCHEME}, ${KEYCLOAK_HOST} y ${KEYCLOAK_PORT} las sustituye el
+# entrypoint oficial de nginx con envsubst (NGINX_ENVSUBST_FILTER limita que
+# solo se sustituyan esas). Las demas variables ($host, $uri, etc.) son de
+# nginx y NO se tocan.
+#
+# En Render los upstreams son URLs PUBLICAS (https://...:443): los web services
+# free no reciben trafico por la red privada, asi que el gateway proxya por
+# internet. En docker compose se usa http://...:8080 por la red interna.
+# ---------------------------------------------------------------------------
+
+map $http_x_forwarded_proto $forwarded_proto {
+    default $http_x_forwarded_proto;
+    ""      $scheme;
+}
+
+# Puerto publico original: 443 si el cliente llego por HTTPS (Render),
+# o el puerto local del gateway en desarrollo.
+map $forwarded_proto $forwarded_port {
+    default $server_port;
+    https   443;
+}
+
+server {
+    listen ${PORT};
+    server_name _;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    client_max_body_size 20m;
+
+    # Health check de Render (no depende del backend).
+    location = /healthz {
+        access_log off;
+        add_header Content-Type text/plain;
+        return 200 "ok\n";
+    }
+
+    # -----------------------------------------------------------------------
+    # API Spring Boot
+    # -----------------------------------------------------------------------
+    # ^~: prioridad sobre la regex de assets (css/js/imagenes).
+    location ^~ /api/ {
+        proxy_pass ${BACKEND_SCHEME}://${BACKEND_HOST}:${BACKEND_PORT};
+        proxy_http_version 1.1;
+        proxy_ssl_server_name on;
+
+        # Render enruta por el header Host: debe ser el del upstream publico,
+        # no el del gateway (si no, la peticion volveria al propio gateway).
+        # El host original del navegador va en X-Forwarded-Host.
+        proxy_set_header Host              ${BACKEND_HOST};
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
+        proxy_set_header X-Forwarded-Host  $host;
+        proxy_set_header X-Forwarded-Port  $forwarded_port;
+
+        proxy_connect_timeout 10s;
+        proxy_send_timeout    60s;
+        proxy_read_timeout    60s;
+    }
+
+    # -----------------------------------------------------------------------
+    # Keycloak: /auth/* -> http://keycloak:8080/*
+    # El trailing slash en proxy_pass elimina el prefijo /auth.
+    # -----------------------------------------------------------------------
+    location = /auth {
+        return 308 /auth/;
+    }
+
+    # ^~: imprescindible. El login de Keycloak pide /auth/resources/.../*.css
+    # y *.js; si los captura la regex de assets, nginx los busca en la SPA y
+    # devuelve 404 -> la pantalla de login sale sin estilos.
+    location ^~ /auth/ {
+        proxy_pass ${KEYCLOAK_SCHEME}://${KEYCLOAK_HOST}:${KEYCLOAK_PORT}/;
+        proxy_http_version 1.1;
+        proxy_ssl_server_name on;
+
+        # Host del upstream publico (Render enruta por Host); el host original
+        # del navegador va en X-Forwarded-Host. Keycloak usa KC_HOSTNAME para
+        # generar las URLs publicas, asi que no depende de este header.
+        proxy_set_header Host              ${KEYCLOAK_HOST};
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $forwarded_proto;
+        proxy_set_header X-Forwarded-Host  $host;
+        proxy_set_header X-Forwarded-Port  $forwarded_port;
+
+        # Keycloak devuelve headers/cookies grandes (JWT, sesiones).
+        proxy_buffer_size   32k;
+        proxy_buffers       8 32k;
+        proxy_busy_buffers_size 64k;
+
+        proxy_connect_timeout 10s;
+        proxy_send_timeout    60s;
+        proxy_read_timeout    60s;
+    }
+
+    # -----------------------------------------------------------------------
+    # Assets con hash: cache agresivo. index.html: sin cache.
+    # -----------------------------------------------------------------------
+    location ~* \.(?:js|css|woff2?|ttf|eot|png|jpe?g|gif|svg|ico|webp)$ {
+        expires 7d;
+        add_header Cache-Control "public, max-age=604800, immutable";
+        try_files $uri =404;
+    }
+
+    location = /index.html {
+        add_header Cache-Control "no-store";
+    }
+
+    # SPA fallback (rutas de Angular).
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
