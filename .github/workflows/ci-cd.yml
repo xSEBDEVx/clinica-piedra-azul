@@ -40,7 +40,10 @@ jobs:
       - name: Tests unitarios
         env:
           CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
-        run: npm test -- --watch=false --browsers=ChromeHeadless
+        # ChromeHeadlessNoSandbox es el launcher que Angular 21 ya define con
+        # --no-sandbox/--disable-dev-shm-usage. ChromeHeadless "pelado" aborta
+        # en los runners de GitHub ("cannot start").
+        run: npm test -- --watch=false --browsers=ChromeHeadlessNoSandbox
 
   docker:
     name: Build imagen gateway
