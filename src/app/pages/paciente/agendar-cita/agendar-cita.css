@@ -1,5 +1,31 @@
 .descripcion { text-align: center; margin-bottom: 28px; }
 
+.guiaCita {
+    margin: 0 0 24px;
+    padding: 18px 20px;
+    border: 1px solid var(--accion);
+    border-left-width: 5px;
+    border-radius: 8px;
+    background: #FFF;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, .1);
+}
+.guiaCita h2 { margin: 0 0 6px; font-size: 18px; color: var(--marino); }
+.guiaCita p { margin: 6px 0; line-height: 1.5; }
+.guiaCita .progresoGuia { color: var(--texto-suave); font-size: 13px; }
+.controlesGuia { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.controlesGuia button {
+    padding: 8px 12px;
+    border: 1px solid var(--borde);
+    border-radius: 6px;
+    background: var(--campo);
+    color: var(--texto);
+    cursor: pointer;
+    font: inherit;
+}
+.controlesGuia button:disabled { cursor: not-allowed; opacity: .55; }
+.controlesGuia .cerrarGuia { margin-left: auto; background: transparent; }
+.objetivoGuia { outline: 3px solid #E8A400 !important; outline-offset: 3px; }
+
 .formularioCita { display: flex; flex-direction: column; gap: 20px; }
 
 .bloqueFecha { display: flex; flex-direction: column; gap: 8px; }

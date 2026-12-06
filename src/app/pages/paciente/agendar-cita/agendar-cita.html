@@ -1,10 +1,21 @@
 <div class="agendarCita formularioCentrado" *ngIf="!citaConfirmada()">
     <h1 class="tituloPagina">Agendar cita médica</h1>
+    <section class="guiaCita" *ngIf="guiaActiva()" aria-live="polite" aria-label="Guía para agendar una cita">
+        <p class="progresoGuia">Paso {{ pasoGuia() + 1 }} de {{ pasosGuia.length }}</p>
+        <h2>{{ pasosGuia[pasoGuia()].titulo }}</h2>
+        <p>{{ pasosGuia[pasoGuia()].descripcion }}</p>
+        <div class="controlesGuia">
+            <button type="button" (click)="retrocederGuia()" [disabled]="pasoGuia() === 0">Anterior</button>
+            <button type="button" (click)="avanzarGuia()" [disabled]="pasoGuia() === pasosGuia.length - 1">Siguiente</button>
+            <button type="button" class="cerrarGuia" (click)="cerrarGuia()">Cerrar guía</button>
+        </div>
+    </section>
     <p class="descripcion">Selecciona el especialista, la fecha y el horario de tu preferencia.</p>
 
     <form class="formularioCita" [formGroup]="form">
         <app-campo-formulario etiqueta="Especialista" para="profesionalId">
-            <select id="profesionalId" formControlName="profesionalId">
+            <select id="profesionalId" formControlName="profesionalId"
+                    [class.objetivoGuia]="guiaActiva() && pasoGuia() === 0">
                 <option [ngValue]="null" disabled>Seleccione su especialista</option>
                 <option *ngFor="let p of profesionales()" [ngValue]="p.id">
                     {{ p.nombreCompleto }} — {{ p.especialidadNombre }}
@@ -12,7 +23,7 @@
             </select>
         </app-campo-formulario>
 
-        <div class="bloqueFecha">
+        <div class="bloqueFecha" [class.objetivoGuia]="guiaActiva() && pasoGuia() === 1">
             <span class="etiquetaFecha">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
                 Fechas
@@ -28,6 +39,7 @@
         <app-campo-formulario etiqueta="Horarios disponibles" para="franja">
             <select
                 id="franja"
+                [class.objetivoGuia]="guiaActiva() && pasoGuia() === 2"
                 [disabled]="!form.get('profesionalId')?.value || !form.get('fecha')?.value || cargandoFranjas() || franjas().length === 0"
                 [value]="franjaSeleccionada()?.valor ?? ''"
                 (change)="elegirFranjaPorValor($any($event.target).value)"
@@ -63,6 +75,7 @@
 
     <div class="accion">
         <button app-boton variante="pildora" type="button"
+                [class.objetivoGuia]="guiaActiva() && pasoGuia() === 3"
                 [disabled]="!franjaSeleccionada() || cargandoConfirmacion()"
                 (click)="confirmarCita()">
             {{ cargandoConfirmacion() ? 'Confirmando…' : 'Agendar cita' }}

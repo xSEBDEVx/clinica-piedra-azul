@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
+import { ActivatedRoute, Router } from '@angular/router';
 import { ProfesionalService } from '../../../core/services/profesional.service';
 import { CitaService } from '../../../core/services/cita.service';
 import { ConfiguracionAgendamientoService } from '../../../core/services/configuracion-agendamiento.service';
@@ -28,6 +29,8 @@ interface FranjaHoraria {
 })
 export class AgendarCita implements OnInit {
   private readonly fb = inject(FormBuilder);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly profesionalService = inject(ProfesionalService);
   private readonly citaService = inject(CitaService);
   private readonly configuracionService = inject(ConfiguracionAgendamientoService);
@@ -44,6 +47,26 @@ export class AgendarCita implements OnInit {
   readonly cargandoConfirmacion = signal(false);
   readonly errorMensaje = signal<string | null>(null);
   readonly citaConfirmada = signal<CitaDTO | null>(null);
+  readonly guiaActiva = signal(false);
+  readonly pasoGuia = signal(0);
+  readonly pasosGuia = [
+    {
+      titulo: 'Selecciona un especialista',
+      descripcion: 'Elige el profesional que deseas consultar.',
+    },
+    {
+      titulo: 'Elige una fecha',
+      descripcion: 'Selecciona en el calendario una fecha habilitada.',
+    },
+    {
+      titulo: 'Escoge un horario',
+      descripcion: 'Selecciona uno de los horarios disponibles para esa fecha.',
+    },
+    {
+      titulo: 'Confirma tu cita',
+      descripcion: 'Revisa tu selección y pulsa “Agendar cita”.',
+    },
+  ];
 
   readonly form = this.fb.group({
     profesionalId: [null as number | null, [Validators.required]],
@@ -51,6 +74,11 @@ export class AgendarCita implements OnInit {
   });
 
   ngOnInit(): void {
+    this.route.queryParamMap.subscribe((params) => {
+      this.guiaActiva.set(params.get('guia') === 'cita');
+      this.pasoGuia.set(0);
+    });
+
     this.profesionalService.listar().subscribe({
       next: (data) => this.profesionales.set(data),
       error: () => this.errorMensaje.set('No fue posible cargar la lista de médicos.'),
@@ -153,6 +181,24 @@ export class AgendarCita implements OnInit {
     this.citaConfirmada.set(null);
     this.franjaSeleccionada.set(null);
     this.form.reset();
+  }
+
+  avanzarGuia(): void {
+    this.pasoGuia.update((paso) => Math.min(paso + 1, this.pasosGuia.length - 1));
+  }
+
+  retrocederGuia(): void {
+    this.pasoGuia.update((paso) => Math.max(paso - 1, 0));
+  }
+
+  cerrarGuia(): void {
+    this.guiaActiva.set(false);
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { guia: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
   }
 
   private hoyISO(): string {
