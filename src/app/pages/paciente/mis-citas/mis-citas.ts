@@ -1,4 +1,13 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  ElementRef,
+  inject,
+  Injector,
+  OnInit,
+  signal,
+  ViewChild,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -27,8 +36,11 @@ const DIAS_MINIMOS_CANCELACION = 2;
 })
 export class MisCitas implements OnInit {
   private readonly fb = inject(FormBuilder);
+  private readonly injector = inject(Injector);
   private readonly citaService = inject(CitaService);
   private readonly authService = inject(AuthService);
+
+  @ViewChild('motivoInput') private motivoInput?: ElementRef<HTMLTextAreaElement>;
 
   readonly citas = signal<CitaDTO[]>([]);
   readonly cargando = signal(false);
@@ -58,7 +70,9 @@ export class MisCitas implements OnInit {
       next: (data) => {
         this.cargando.set(false);
         this.citas.set(
-          [...data].sort((a, b) => new Date(b.fechaHora).getTime() - new Date(a.fechaHora).getTime()),
+          [...data].sort(
+            (a, b) => new Date(b.fechaHora).getTime() - new Date(a.fechaHora).getTime(),
+          ),
         );
       },
       error: () => {
@@ -84,6 +98,9 @@ export class MisCitas implements OnInit {
     this.errorCancelacion.set(null);
     this.form.reset({ motivo: '' });
     this.citaACancelar.set(cita);
+    afterNextRender(() => this.motivoInput?.nativeElement.focus(), {
+      injector: this.injector,
+    });
   }
 
   descartarCancelacion(): void {
